@@ -1,41 +1,56 @@
 from utils import Json
 
-def gen_CONFIG():
+CONFIG_FILE = "config.json"
+REQUIRED_COOKIES = ("sessionid", "csrftoken")
 
-    CONFIG: dict[str, dict] = {
-        "headers": {
-            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 OPR/93.0.0.0 (Edition GX-CN)",
-            "sec-fetch-site": "same-origin",
-            "x-ig-app-id": "",
-            "x-csrftoken": "",
-            "sec-ch-ua": "\"Opera GX\";v=\"93\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"107\"",
-            "sec-ch-ua-mobile": "?0",
-            "sec-ch-ua-platform": "Windows",
-            "sec-fetch-dest": "document",
-            "sec-fetch-mode": "navigate"
-        },
-        "cookies": {},
-        "logging": {
-            "main": {
-                "stream-level": "INFO",
-                "file-level": "INFO",
-                "backup-count": 5,
-                "file-name": "main",
-                "dir-path": "logs"
-            }
-        },
-        "update-frequency": 10,
-        "timezone": 8,
-        "timeout": 5
-    }
+def _load_config() -> dict:
+    try:
+        config = Json.load_nowait(CONFIG_FILE)
+    except (FileNotFoundError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
 
-    raw_cookies = input("Your Cookies: ")
+def parse_cookies(raw_cookies: str) -> dict[str, str]:
     cookies = {}
     for cookie in raw_cookies.split(";"):
-        key, value = cookie.split("=", 1)
-        cookies[key.strip()] = value.strip()
-    CONFIG["cookies"] = cookies
-    CONFIG["headers"]["x-csrftoken"] = cookies.get("csrftoken")
-    CONFIG["headers"]["x-ig-app-id"] = input("Your X-IG-APP-ID: ")
+        key, sep, value = cookie.partition("=")
+        if sep and key.strip():
+            cookies[key.strip()] = value.strip()
+    return cookies
 
-    Json.dump_nowait("config.json", CONFIG)
+def is_configured() -> bool:
+    config = _load_config()
+    cookies = config.get("cookies") or {}
+    headers = config.get("headers") or {}
+    return (
+        all(cookies.get(name) for name in REQUIRED_COOKIES)
+        and bool(headers.get("x-csrftoken"))
+        and bool(headers.get("x-ig-app-id"))
+    )
+
+def gen_CONFIG():
+    # Only the account fields are written here, configs/config.py fills in the other defaults.
+    config = _load_config()
+
+    while True:
+        cookies = parse_cookies(input("Your Cookies: "))
+        missing = [name for name in REQUIRED_COOKIES if not cookies.get(name)]
+        if not missing:
+            break
+        print(f"Missing cookies: {', '.join(missing)}. Paste the whole Cookie header.")
+
+    app_id = ""
+    while not app_id:
+        app_id = input("Your X-IG-APP-ID: ").strip()
+
+    config["cookies"] = cookies
+    config["headers"] = {
+        **(config.get("headers") or {}),
+        "x-csrftoken": cookies["csrftoken"],
+        "x-ig-app-id": app_id,
+    }
+
+    Json.dump_nowait(CONFIG_FILE, config)
+
+if __name__ == "__main__":
+    gen_CONFIG()

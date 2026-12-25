@@ -1,26 +1,19 @@
+from gen_config import gen_CONFIG, is_configured
+
+# Importing configs creates config.json, so the setup has to run before it.
+if __name__ == "__main__" and not is_configured():
+    gen_CONFIG()
+
 from configs import logger_init, TIMEZONE
-from instagram import Instagram
+from instagram import Instagram, InstagramError
 from utils import Json
 
 from asyncio import new_event_loop, set_event_loop_policy, WindowsSelectorEventLoopPolicy
 from datetime import datetime
+from logging import getLogger
 from os import makedirs
-from os.path import isdir, isfile
+from os.path import isdir
 from platform import system
-
-from gen_config import gen_CONFIG
-
-privacy_file = ["config.json"]
-
-for f in privacy_file:
-    
-    if not isfile(f):
-        
-        _ = open(f, "w+")
-        
-        if f == "config.json":
-        
-            gen_CONFIG()
 
 async def main():
     # 抓取資料
@@ -43,5 +36,10 @@ if __name__ == "__main__":
      
     logger_init()
     loop = new_event_loop()
-    loop.run_until_complete(main())
-    loop.close()
+    try:
+        loop.run_until_complete(main())
+    except InstagramError as exc:
+        getLogger("main").error(exc)
+        raise SystemExit(1)
+    finally:
+        loop.close()
